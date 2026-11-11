@@ -1,0 +1,8 @@
+data/users/*
+data/rate/*
+data/config.json
+data/learning.json
+data/suggestions.json
+!data/.htaccess
+!data/users/.gitkeep
+!data/rate/.gitkeep

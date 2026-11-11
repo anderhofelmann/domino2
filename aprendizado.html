@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Caderno dos NPCs — Dominó2</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#101a19;--surf:#1d2d2a;--line:#33504a;--ink:#eef3f0;--mute:#a8b8b3;--teal:#3fd0b8;--bad:#ff9a7a;--amber:#f2b01e;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:'Nunito',system-ui,sans-serif;line-height:1.45}
+.w{max-width:1100px;margin:0 auto;padding:16px}h1{font-size:24px;margin:6px 0}h2{font-size:17px;margin:22px 0 8px}
+a{color:var(--teal)}p.s{color:var(--mute);margin:4px 0 12px;font-size:14px}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 8px;border-top:1px solid var(--line);text-align:left}th{color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.05em;border-top:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.pos{color:#7fe3d0;font-weight:800}.neg{color:var(--bad);font-weight:800}
+.tag{display:inline-block;border-radius:99px;padding:1px 9px;font-size:11px;font-weight:800;background:#33504a}.tag.f{background:#1d5a50;color:#c9f5ec}.tag.i{background:#5a4300;color:#ffe08a}.tag.x{background:#33504a;color:var(--mute)}
+.hip{border-left:5px solid var(--teal);margin-bottom:8px}.hip.neg{border-left-color:var(--bad)}.hip b{display:block;margin-bottom:2px}
+button,select{font:inherit;background:var(--surf);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:7px 14px;cursor:pointer}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.scroll{overflow:auto}
+
+.sg{border-left:5px solid var(--line);margin-bottom:10px}.sg.novo{border-left-color:var(--amber)}.sg.aprovada{border-left-color:var(--teal)}.sg.regra{border-left-color:#7aa8ff}.sg.ignorada{opacity:.65}
+.sg .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--mute)}.pcs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.pcs svg{width:46px;height:23px}
+.opt2{display:flex;gap:8px;align-items:center;font-size:13px;padding:3px 0}.opt2 svg{width:40px;height:20px}.opt2 .v{margin-left:auto;font-weight:800;color:#7fe3d0}
+.why{background:#2a3f3b;border-radius:10px;padding:8px 10px;font-size:14px;margin:6px 0}textarea{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit;font-size:13px}
+</style>
+</head>
+<body><div class="w">
+<a href="./">← Voltar ao jogo</a>
+<h1>Caderno dos NPCs</h1>
+<p class="s">Cada vez que um NPC (ou você) joga com escolha, o jogo anota qual <b>estratégia</b> foi usada, o <b>papel</b> de quem jogou (mão = menos peças; pé = parceiro do mão) e a <b>situação</b> da dupla (à frente, atrás ou igual). No fim da rodada soma-se o resultado real. Aqui você confere o que parece funcionar. Nada disso muda o jogo sozinho: uma regra só entra depois de você aprovar e de ela passar no torneio de testes.</p>
+<div id="app" class="card">Carregando…</div>
+<h1 style="margin-top:28px">Sugestões dos jogadores</h1>
+<p class="s">Quando alguém discorda do treinador, a jogada que a pessoa acha melhor e o motivo vêm para cá. Você revisa de tempos em tempos: aprova, ignora ou marca como regra. O botão “Reavaliar” roda a posição de novo no motor com mais simulações, para conferir se a sugestão se sustenta.</p>
+<div id="sug" class="card">Carregando…</div>
+</div>
+<script src="js/core.js"></script><script src="js/ai.js"></script>
+<script>
+const NOMES = {qualquer:'Qualquer jogada (referência)',bate:'Bate a rodada',forca_passe_certo:'Força passe com certeza',forca_passe_provavel:'Força passe provável',serve_parceiro:'Deixa ponta para o parceiro',fecha_parceiro:'Fecha o parceiro (ponta que ele não joga)',pe_sacrifica:'Pé abre caminho e fica sem continuidade',mao_equilibrado:'Mão joga equilibrado (mantém continuidade)',agressivo_atras:'Agressivo quando está atrás',carroca_cedo:'Baixa carroça cedo',descarta_peca_alta:'Descarta peça alta cedo'};
+const PAPEL = {mao:'mão',pe:'pé',neutro:'neutro'}, SIT = {frente:'dupla à frente',atras:'dupla atrás',igual:'igual'};
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let DATA = null, filtro = {actor:'npc', min:20};
+async function carrega(){
+  const r = await fetch('api/learn.php'); const j = await r.json();
+  if (!r.ok) { document.getElementById('app').innerHTML = '<b>' + esc(j.error || 'Erro') + '</b><p class="s">Entre no jogo com a conta de administrador e volte aqui.</p>'; return; }
+  DATA = j.learning; desenha();
+}
+function linhas(){
+  const st = DATA.stats, out = [];
+  for (const k in st) {
+    const [actor, tag, role, sit] = k.split('|'); const v = st[k];
+    const base = st[`${actor}|qualquer|${role}|${sit}`];
+    out.push({k, actor, tag, role, sit, n: v.n, w: v.w, p: v.p, bn: base ? base.n : 0, bw: base ? base.w : 0});
+  }
+  return out;
+}
+function zscore(l){ // compara a taxa de vitória da estratégia com a taxa geral da mesma situação
+  if (l.tag === 'qualquer' || !l.bn || l.n < 5) return 0;
+  const p0 = l.bw / l.bn, p1 = l.w / l.n, se = Math.sqrt(Math.max(p0 * (1 - p0), 0.0001) / l.n);
+  return (p1 - p0) / se;
+}
+function desenha(){
+  const L = linhas().filter((l) => l.actor === filtro.actor);
+  const rows = L.filter((l) => l.n >= filtro.min).map((l) => ({...l, taxa: l.w / l.n, lift: l.tag === 'qualquer' ? 0 : (l.w / l.n) - (l.bw / l.bn), z: zscore(l), pm: l.p / l.n}));
+  const hips = rows.filter((l) => l.tag !== 'qualquer' && l.n >= 30 && Math.abs(l.z) >= 2).sort((a, b) => Math.abs(b.z) - Math.abs(a.z)).slice(0, 8);
+  const conf = (l) => l.tag === 'qualquer' ? '' : (l.n < 30 ? '<span class="tag x">poucos dados</span>' : (Math.abs(l.z) >= 2 ? '<span class="tag f">firme</span>' : '<span class="tag i">indício</span>'));
+  let h = `<div class="row"><b>${DATA.rounds}</b> rodadas observadas · nível 1: ${DATA.by_level['1']||0} · 2: ${DATA.by_level['2']||0} · 3: ${DATA.by_level['3']||0} · 4: ${DATA.by_level['4']||0}
+    <span style="flex:1"></span><label>Quem jogou: <select id="fa"><option value="npc"${filtro.actor==='npc'?' selected':''}>NPCs</option><option value="humano"${filtro.actor==='humano'?' selected':''}>Humanos</option></select></label>
+    <label>Mínimo de rodadas: <select id="fm">${[5,20,50,100].map((x)=>`<option${x===filtro.min?' selected':''}>${x}</option>`).join('')}</select></label>
+    <button id="fe">Exportar JSON</button></div>`;
+  h += '<h2>Regras candidatas</h2>';
+  h += hips.length ? hips.map((l) => `<div class="card hip ${l.lift < 0 ? 'neg' : ''}"><b>${l.lift > 0 ? 'Funciona' : 'Não funciona'}: ${esc(NOMES[l.tag] || l.tag)}</b>Quando o jogador é <b>${PAPEL[l.role]}</b> e a ${SIT[l.sit]}, a dupla ganhou ${(l.taxa*100).toFixed(0)}% das ${l.n} rodadas em que isso aconteceu, contra ${(l.bw/l.bn*100).toFixed(0)}% em geral nessa situação (${l.lift>0?'+':''}${(l.lift*100).toFixed(1)} pontos percentuais). <span class="tag f">sinal z=${l.z.toFixed(1)}</span><br><small style="color:var(--mute)">Rascunho de regra: ${l.lift > 0 ? 'priorizar' : 'evitar'} “${esc((NOMES[l.tag]||l.tag).toLowerCase())}” quando for ${PAPEL[l.role]} e a dupla estiver ${l.sit === 'frente' ? 'à frente' : l.sit === 'atras' ? 'atrás' : 'igual'}. Validar no torneio antes de adotar.</small></div>`).join('') : '<p class="s">Ainda não há nenhuma estratégia com dados suficientes (30 rodadas ou mais) e diferença clara. Continue jogando: o caderno se enche sozinho.</p>';
+  h += '<h2>Todas as observações</h2><div class="scroll"><table><thead><tr><th>Estratégia</th><th>Papel</th><th>Situação</th><th class="n">Rodadas</th><th class="n">Vitórias</th><th class="n">Pontos/rodada</th><th class="n">Diferença</th><th></th></tr></thead><tbody>';
+  h += rows.sort((a, b) => b.n - a.n).map((l) => `<tr><td>${esc(NOMES[l.tag] || l.tag)}</td><td>${PAPEL[l.role]}</td><td>${SIT[l.sit]}</td><td class="n">${l.n}</td><td class="n">${(l.taxa*100).toFixed(0)}%</td><td class="n ${l.pm>=0?'pos':'neg'}">${l.pm>=0?'+':''}${l.pm.toFixed(1)}</td><td class="n ${l.lift>0?'pos':l.lift<0?'neg':''}">${l.tag==='qualquer'?'—':(l.lift>0?'+':'')+(l.lift*100).toFixed(1)+' p.p.'}</td><td>${conf(l)}</td></tr>`).join('') + '</tbody></table></div>';
+  document.getElementById('app').innerHTML = h;
+  document.getElementById('fa').onchange = (e) => { filtro.actor = e.target.value; desenha(); };
+  document.getElementById('fm').onchange = (e) => { filtro.min = +e.target.value; desenha(); };
+  document.getElementById('fe').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(DATA, null, 1)], {type: 'application/json'})); a.download = 'caderno-npcs.json'; a.click(); };
+}
+carrega(); carregaSug();
+
+/* ── Sugestões ── */
+const COR = ['#8995a3','#d9482b','#2a7fb8','#2f9e55','#7a4fc9','#e07a14','#1f2a37'];
+const POS = {0:[],1:[[50,50]],2:[[27,27],[73,73]],3:[[27,27],[50,50],[73,73]],4:[[27,27],[73,27],[27,73],[73,73]],5:[[27,27],[73,27],[50,50],[27,73],[73,73]],6:[[27,28],[73,28],[27,50],[73,50],[27,72],[73,72]]};
+function pc(id){ const a = D2.PA[id], b = D2.PB[id]; const pip = (v, dx) => (v === 6 ? [[28,27],[28,73],[50,27],[50,73],[72,27],[72,73]] : POS[v]).map((p) => `<circle cx="${p[0]+dx}" cy="${p[1]}" r="9.5" fill="${COR[v]}"/>`).join(''); return `<svg viewBox="0 0 200 100"><rect x="2.5" y="2.5" width="195" height="95" rx="17" fill="#fffdf8" stroke="#d8cfba" stroke-width="3"/><line x1="100" y1="16" x2="100" y2="84" stroke="#d8cfba" stroke-width="3"/>${pip(a,0)}${pip(b,100)}</svg>`; }
+const lado = (s) => s === 'l' ? ' pela esquerda' : s === 'r' ? ' pela direita' : '';
+let SUG = [], sugFiltro = 'novo';
+async function carregaSug(){
+  const r = await fetch('api/suggest.php'); const j = await r.json();
+  if (!r.ok) { document.getElementById('sug').innerHTML = '<b>' + esc(j.error || 'Erro') + '</b>'; return; }
+  SUG = j.suggestions; desenhaSug();
+}
+const ST = {novo:'Novas', aprovada:'Aprovadas', regra:'Viraram regra', ignorada:'Ignoradas', todas:'Todas'};
+function desenhaSug(){
+  const L = SUG.filter((x) => sugFiltro === 'todas' || x.status === sugFiltro);
+  let h = `<div class="row">${Object.keys(ST).map((k) => `<button data-f="${k}" style="${k===sugFiltro?'background:#3fd0b8;color:#06231e;font-weight:800':''}">${ST[k]} (${k==='todas'?SUG.length:SUG.filter((x)=>x.status===k).length})</button>`).join('')}<span style="flex:1"></span><button id="se">Exportar JSON</button></div>`;
+  h += L.length ? L.map((x) => {
+    const top = (x.coach.top || []);
+    const altv = top.find((t) => t.id === x.alt.id && t.side === x.alt.side);
+    return `<div class="card sg ${x.status}" data-id="${x.id}"><div class="hd"><b style="color:var(--ink)">${esc(x.user)}</b> · nível ${x.level} · ${PAPEL[x.role]} · ${SIT[x.sit]} · pontas ${x.ends[0] < 0 ? '—' : x.ends[0]+'|'+x.ends[1]} · ${new Date(x.at*1000).toLocaleString('pt-BR')} <span class="tag ${x.status==='novo'?'i':x.status==='ignorada'?'x':'f'}">${ST[x.status]||x.status}</span></div>
+      <div class="pcs">${x.hand.map(pc).join('')}</div>
+      ${top.map((t, i) => `<div class="opt2" style="${t.id===x.alt.id&&t.side===x.alt.side?'background:#3a3318;border-radius:8px;padding:3px 6px':''}">${pc(t.id)}<span>${i===0?'<b>Treinador sugeriu:</b> ':''}${D2.PA[t.id]}-${D2.PB[t.id]}${lado(t.side)}${t.id===x.alt.id&&t.side===x.alt.side?' <span class="tag i">escolha do jogador</span>':''}<br><small style="color:var(--mute)">${esc((t.texts||[]).join(' '))}</small></span><span class="v">${t.v>=0?'+':''}${t.v.toFixed(1)}</span></div>`).join('')}
+      ${altv ? '' : `<div class="opt2">${pc(x.alt.id)}<span><span class="tag i">escolha do jogador</span> ${D2.PA[x.alt.id]}-${D2.PB[x.alt.id]}${lado(x.alt.side)}</span></div>`}
+      <div class="why"><b>Motivo do jogador:</b> ${esc(x.reason)}</div>
+      <div id="re-${x.id}"></div>
+      <textarea placeholder="Sua nota de moderador (opcional)" rows="2" id="nt-${x.id}">${esc(x.note||'')}</textarea>
+      <div class="row"><button data-m="aprovada">Aprovar</button><button data-m="regra">Virou regra</button><button data-m="ignorada">Ignorar</button><button data-m="novo">Voltar para novas</button><button data-re="1">Reavaliar no motor</button></div></div>`;
+  }).join('') : '<p class="s">Nenhuma sugestão nesta lista.</p>';
+  const box = document.getElementById('sug'); box.innerHTML = h;
+  box.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { sugFiltro = b.dataset.f; desenhaSug(); });
+  document.getElementById('se').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(SUG, null, 1)], {type: 'application/json'})); a.download = 'sugestoes-dominio2.json'; a.click(); };
+  box.querySelectorAll('.sg').forEach((card) => {
+    const id = card.dataset.id, it = SUG.find((x) => x.id === id);
+    card.querySelectorAll('[data-m]').forEach((b) => b.onclick = async () => {
+      const r = await fetch('api/me.php'); const me = await r.json();
+      const res = await fetch('api/suggest.php', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': me.csrf}, body: JSON.stringify({action: 'moderate', id, status: b.dataset.m, note: document.getElementById('nt-' + id).value})});
+      if (res.ok) { it.status = b.dataset.m; it.note = document.getElementById('nt-' + id).value; desenhaSug(); } else alert('Não foi possível salvar.');
+    });
+    card.querySelector('[data-re]').onclick = (e) => {
+      const el = document.getElementById('re-' + id); e.target.disabled = true; el.innerHTML = '<p class="s">Simulando… (alguns segundos)</p>';
+      setTimeout(() => {
+        const log = it.log.map((r) => r[1] < 0 ? {k:'x', s:r[0]} : {k:'p', s:r[0], id:r[1], side:r[2]});
+        const out = D2.ai.decide({seat: 0, hand: it.hand, log, mustId: it.mustId, level: 4, samples: 800, timeMs: 3000});
+        const vals = (out.values || []).slice().sort((a, b) => b.v - a.v);
+        el.innerHTML = '<div class="card" style="margin:6px 0"><b>Reavaliação com ' + out.samples + ' simulações</b>' + vals.map((v, i) => `<div class="opt2" style="${v.id===it.alt.id&&v.side===it.alt.side?'background:#3a3318;border-radius:8px;padding:3px 6px':''}">${pc(v.id)}<span>${D2.PA[v.id]}-${D2.PB[v.id]}${lado(v.side)}${i===0?' <span class="tag f">melhor agora</span>':''}${v.id===it.alt.id&&v.side===it.alt.side?' <span class="tag i">escolha do jogador</span>':''}</span><span class="v">${v.v>=0?'+':''}${v.v.toFixed(1)}</span></div>`).join('') + '</div>';
+        e.target.disabled = false;
+      }, 50);
+    };
+  });
+}
+</script>
+</body></html>

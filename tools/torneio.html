@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8"><title>Torneio de IAs do Dominó2</title>
+<body style="font-family:system-ui;background:#101a19;color:#eef3f0;padding:16px">
+<h1>Torneio de IAs</h1>
+<p>Abra com um servidor local (<code>php -S localhost:8097</code> na pasta do projeto) em <code>/tools/torneio.html?n=300</code>. Cada confronto joga <b>2n</b> rodadas com as mesmas distribuições de peças para os dois lados (a segunda rodada gira as mãos).</p>
+<pre id="out"></pre>
+<script src="../js/core.js"></script><script src="../js/ai.js"></script>
+<script>
+const out = document.getElementById('out'), log = (m) => { out.textContent += m + '\n'; };
+const Q = new URLSearchParams(location.search), N = +(Q.get('n') || 200);
+const pimc = (cfg) => (R, seat) => D2.ai.decide({ seat, hand: R.hands[seat].slice(), log: R.log, mustId: R.log.length ? null : R.mustId,
+  level: cfg.level, samples: cfg.samples, timeMs: cfg.timeMs, selfish: !!cfg.selfish, roles: cfg.roles, par: cfg.par }).move;
+function round(hands, starter, mustId, agents) {
+  const R = new D2.Round(hands, starter, mustId);
+  while (!R.over) { const s = R.turn, mv = R.moves(s); if (!mv.length) { R.pass(s); continue; } R.play(s, agents[s](R, s)); }
+  return R.result;
+}
+function match(nome, A, B, n, seed) {
+  const rng = D2.rng(seed); let sum = 0, wins = 0, rounds = 0; const t0 = Date.now(); const d2 = [];
+  for (let d = 0; d < n; d++) {
+    const deal = D2.deal(rng);
+    for (let g = 0; g < 2; g++) {
+      const hands = g === 0 ? deal : [deal[1], deal[2], deal[3], deal[0]], hd = D2.highestDouble(hands);
+      const r = round(hands, hd.seat, hd.id, [A, B, A, B]);
+      const diff = r.winnerTeam === 0 ? r.points : -r.points; d2.push(diff); sum += diff; rounds++; if (diff > 0) wins++;
+    }
+  }
+  const mean = sum / rounds, sd = Math.sqrt(d2.reduce((a, b) => a + (b - mean) ** 2, 0) / (rounds - 1));
+  return `${nome}: ${rounds} rodadas · A vence ${(100 * wins / rounds).toFixed(1)}% · diferença média ${mean.toFixed(2)} pts/rodada (±${(1.96 * sd / Math.sqrt(rounds)).toFixed(2)}) · ${((Date.now() - t0) / 1000).toFixed(0)}s`;
+}
+const L3 = { level: 3, samples: 60, timeMs: 150 };
+setTimeout(() => {
+  log(match('Nível 3 × Nível 1', pimc(L3), pimc({ level: 1 }), N, 11));
+  log(match('Nível 3 × Nível 2', pimc(L3), pimc({ level: 2, samples: 20, timeMs: 50 }), N, 12));
+  log(match('Em dupla × cada um por si (nível 3)', pimc(L3), pimc({ ...L3, selfish: true }), N, 21));
+  log(match('Com papéis (mão/pé) × sem papéis', pimc(L3), pimc({ ...L3, roles: false }), N, 41));
+  log('FIM');
+}, 50);
+</script>
