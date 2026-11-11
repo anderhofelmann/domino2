@@ -112,7 +112,7 @@ function layout(chain, c, W, H, u, flat) {
 
 /* ── Workers de IA ────────────────────────────────────────────────────── */
 function mkWorker() {
-  const w = new Worker('js/worker.js?v=4');
+  const w = new Worker('js/worker.js?v=5');
   const pend = new Map(); let n = 0;
   w.onmessage = (e) => { const p = pend.get(e.data.id); if (!p) return; pend.delete(e.data.id); e.data.ok ? p.res(e.data.out) : p.rej(new Error(e.data.error)); };
   w.call = (cmd, payload) => new Promise((res, rej) => { const id = ++n; pend.set(id, { res, rej }); w.postMessage({ id, cmd, payload }); });
@@ -307,7 +307,7 @@ async function applyPlay(seat, mv) {
   persist(); renderAll();
   setTimeout(() => { if (S.m === m) m.fresh = false; }, ms + 250);
   if (!R.over) refreshBelief();
-  await sleep(ms + 150);           // espera a peça chegar antes de o próximo jogar
+  await sleep(ms + 150); m.fresh = false;           // espera a peça chegar antes de o próximo jogar
   if (!R.over && S.m === m) await chat(eventOfPlay(seat, mv, wasFirst, R.hands[seat].length));
 }
 
@@ -598,12 +598,13 @@ function renderBoard() {
     const vert = (p.rot % 180) !== 0, len = p.len, w = len, h = uu;
     const tone = p.ghost ? 'ghost' : (R.chain[p.idx] && R.chain[p.idx].id === m.lastId ? 'last' : 'ivory');
     let style = `left:${(p.x - w / 2).toFixed(1)}px;top:${(p.y - h / 2).toFixed(1)}px;width:${w}px;height:${h}px;transform:rotate(${p.rot}deg)`;
-    if (tone === 'last' && m.fresh && m.fly) {
+    if (tone === 'last' && m.fresh && m.fly && m.animLen !== R.log.length) {
+      m.animLen = R.log.length;
       const sr = stage.getBoundingClientRect();
       style += `;--fx:${(m.fly.x - (sr.left + p.x)).toFixed(0)}px;--fy:${(m.fly.y - (sr.top + p.y)).toFixed(0)}px;--rot:${p.rot}deg;animation:fly ${m.fly.ms}ms cubic-bezier(.3,.1,.2,1) both`;
     }
     if (p.ghost) html += `<div class="tgt" data-side="${p.side}" style="${style}"><span style="transform:rotate(${-p.rot}deg)"></span></div>`;
-    else html += `<div class="bp ${tone === 'last' && m.fresh ? 'new' : ''}" style="${style}">${pcSVG(p.a, p.b, { tone })}</div>`;
+    else html += `<div class="bp ${tone === 'last' && m.fresh && m.animLen === R.log.length && style.includes('animation') ? 'new' : ''}" style="${style}">${pcSVG(p.a, p.b, { tone })}</div>`;
     void vert;
   }
   stage.innerHTML = html;
