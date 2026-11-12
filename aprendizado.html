@@ -37,7 +37,7 @@ button,select{font:inherit;background:var(--surf);color:var(--ink);border:1px so
 </div>
 <script src="js/core.js"></script><script src="js/ai.js"></script>
 <script>
-const NOMES = {qualquer:'Qualquer jogada (referência)',bate:'Bate a rodada',forca_passe_certo:'Força passe com certeza',forca_passe_provavel:'Força passe provável',serve_parceiro:'Deixa ponta para o parceiro',fecha_parceiro:'Fecha o parceiro (ponta que ele não joga)',pe_sacrifica:'Pé abre caminho e fica sem continuidade',mao_equilibrado:'Mão joga equilibrado (mantém continuidade)',agressivo_atras:'Agressivo quando está atrás',carroca_cedo:'Baixa carroça cedo',descarta_peca_alta:'Descarta peça alta cedo'};
+const NOMES = {qualquer:'Qualquer jogada (referência)',bate:'Bate a rodada',forca_passe_certo:'Força passe com certeza',forca_passe_provavel:'Força passe provável',serve_parceiro:'Deixa ponta para o parceiro',fecha_parceiro:'Fecha o parceiro (ponta que ele não joga)',pe_sacrifica:'Pé abre caminho e fica sem continuidade',mao_equilibrado:'Mão joga equilibrado (mantém continuidade)',agressivo_atras:'Agressivo quando está atrás',carroca_cedo:'Baixa carroça cedo',descarta_peca_alta:'Descarta peça alta cedo',diverge_treinador:'Humano joga diferente do treinador'};
 const PAPEL = {mao:'mão',pe:'pé',neutro:'neutro'}, SIT = {frente:'dupla à frente',atras:'dupla atrás',igual:'igual'};
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let DATA = null, filtro = {actor:'npc', min:20};

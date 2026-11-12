@@ -112,7 +112,7 @@ function layout(chain, c, W, H, u, flat) {
 
 /* ── Workers de IA ────────────────────────────────────────────────────── */
 function mkWorker() {
-  const w = new Worker('js/worker.js?v=7');
+  const w = new Worker('js/worker.js?v=8');
   const pend = new Map(); let n = 0;
   w.onmessage = (e) => { const p = pend.get(e.data.id); if (!p) return; pend.delete(e.data.id); e.data.ok ? p.res(e.data.out) : p.rej(new Error(e.data.error)); };
   w.call = (cmd, payload) => new Promise((res, rej) => { const id = ++n; pend.set(id, { res, rej }); w.postMessage({ id, cmd, payload }); });
@@ -399,7 +399,7 @@ function recordDecision(choice, cres, log, hand, ends, empty) {
   const ch = vals.find((v) => v.id === choice.id && v.side === choice.side) || vals.find((v) => v.id === choice.id);
   if (!ch) return;
   const ctx = { log, hand, ends, empty, counts: m.hCounts };
-  observe('humano', 0, choice, ch, { counts: m.hCounts || [7, 7, 7, 7], voids: D2.ai.publicState(0, hand, log).voids, hand, ends, empty });
+  observe('humano', 0, choice, ch, { counts: m.hCounts || [7, 7, 7, 7], voids: D2.ai.publicState(0, hand, log).voids, hand, ends, empty, diverge: Math.max(0, best.v - ch.v) > 0.6 });
   m.decisions.push({ turn: log.length, chosen: { id: ch.id, side: ch.side, v: ch.v }, best: { id: best.id, side: best.side, v: best.v }, loss: Math.max(0, best.v - ch.v), texts: reasonsFor(best, ctx), chosenTexts: reasonsFor(ch, ctx) });
 }
 function commit(mv) {
@@ -458,6 +458,7 @@ function observe(actor, seat, mv, val, ctx) {
   if (role === 'mao' && support >= 1 && ctx.hand.length > 1) tags.push('mao_equilibrado');
   if (D2.PA[mv.id] === D2.PB[mv.id] && ctx.hand.length >= 6) tags.push('carroca_cedo');
   if (D2.PIP[mv.id] >= 9 && ctx.hand.length >= 5) tags.push('descarta_peca_alta');
+  if (ctx.diverge) tags.push('diverge_treinador');   // o humano jogou diferente do que o motor recomendava: o caderno mostra se isso rende mais vitórias
   m.obs = m.obs || [];
   m.obs.push({ actor, team: seat & 1, role, sit, tags });
 }
