@@ -112,7 +112,7 @@ function layout(chain, c, W, H, u, flat) {
 
 /* ── Workers de IA ────────────────────────────────────────────────────── */
 function mkWorker() {
-  const w = new Worker('js/worker.js?v=5');
+  const w = new Worker('js/worker.js?v=6');
   const pend = new Map(); let n = 0;
   w.onmessage = (e) => { const p = pend.get(e.data.id); if (!p) return; pend.delete(e.data.id); e.data.ok ? p.res(e.data.out) : p.rej(new Error(e.data.error)); };
   w.call = (cmd, payload) => new Promise((res, rej) => { const id = ++n; pend.set(id, { res, rej }); w.postMessage({ id, cmd, payload }); });
@@ -379,10 +379,15 @@ function reasonsFor(val, ctx) {
     else if (val.pPartner < 0.4) out.push(`Sua dupla tem pouca chance de jogar em seguida (${Math.round(val.pPartner * 100)}%).`);
   }
   if (ctx.counts) {
-    const cn = ctx.counts, mn = Math.min(...cn);
-    if (cn[2] === mn && cn[0] > mn && val.pPartner >= 0.6) out.push(`Você é o pé: ${nm[2]} está mais perto de bater (${cn[2]} peça${cn[2] === 1 ? '' : 's'}). Deixar a ponta que ele joga ajuda a dupla.`);
-    else if (cn[0] === mn && cn[2] > mn) out.push(`Você é o mão: jogue equilibrado para garantir a batida.`);
-    else if (Math.min(cn[1], cn[3]) < Math.min(cn[0], cn[2])) out.push('Os adversários estão na frente: forçar passes é a prioridade para recuperar a rodada.');
+    // o mão é quem está mais perto de bater; em empate, quem joga primeiro a partir de você
+    const cn = ctx.counts; let mao = 0, bk = 1e9;
+    for (let d = 0; d < 4; d++) { const k = cn[d] * 4 + d; if (k < bk) { bk = k; mao = d; } }
+    out.push([
+      'Você é o mão: jogue equilibrado, abrindo suas pontas para bater.',
+      `${nm[1]} (adversário da direita) é o mão: a prioridade é fazê-lo passar, para ${nm[2]} assumir a mão.`,
+      `${nm[2]} (sua dupla) é o mão: a prioridade é ele não passar e bater. Deixe as pontas que ele joga; suas peças altas ficam em segundo plano.`,
+      `${nm[3]} (adversário da esquerda) é o mão: jogue equilibrado e espere ${nm[2]} forçá-lo a passar.`
+    ][mao]);
   }
   if (!out.length) out.push('Melhor resultado esperado nas simulações da rodada.');
   return out.slice(0, 3);

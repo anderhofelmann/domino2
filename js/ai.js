@@ -30,6 +30,7 @@ let SELF = -1;
    6 peso dos pontos da peça · 7 bônus por expor número escasso (forçar passe) */
 const PAR0 = [1.4, 1.1, 0.3, 0.3, 1.5, 0.4, 0.22, 0];   // em 5.000 rodadas de teste: sem ganho nem perda de força (±0,3), mas reproduz mão/pé/agressividade de quem está atrás
 let PAR = PAR0;
+const LAM = 1, MU = 1, NU = 2;
 let ROLES = 1;  // raciocínio de dupla: quem está mais perto de bater lidera; o outro abre caminho para ele   // >= 0: avaliação individual (cada um por si), usada só para comparar com o jogo em dupla
 
 /* ── política heurística (usada nas simulações e como modelo de "como se joga") ── */
@@ -57,7 +58,7 @@ function polScore(h, p, id, side, l, r, empty, voids) {
   const hd = lead < 0 ? -lead : 0;     // eu à frente: jogo para bater, sem fechar o parceiro
   let s = 0;
   if (!rest) s += 8;
-  s += PAR[6] * PIP[id];
+  s += esc > 0 ? 0 : PAR[6] * PIP[id];   // parceiro é o mão: livrar-se de peça alta fica em segundo plano
   if (PA[id] === PB[id] && rest) s += 0.9;
   const se = popcnt(rest & SUIT[e]), so = popcnt(rest & SUIT[o]);
   let sm = (1 + PAR[2] * hd - PAR[3] * esc) * (1 - PAR[5] * behind);
@@ -352,9 +353,23 @@ function decide(o) {
   }
   SELF = -1;
   if (!n) { const m = moves[0]; return { move: { id: m.id, side: m.side }, values: [], samples: 0 }; }
+  // lógica de equipe direta na escolha: mistura o valor simulado com a nota da heurística de dupla (mão/pé, quem está na frente)
+  const lam = o.lam != null ? o.lam : LAM, mu = o.mu != null ? o.mu : MU, nu = o.nu != null ? o.nu : NU;
+  const pol = moves.map((m) => {
+    if (!lam || SELF >= 0) return 0;
+    const fake = [0, 1, 2, 3].map((q) => (q === seat ? hp : (1 << (7 - pub.plays[q])) - 1));
+    return polScore(fake, seat, m.id, m.code & 3, pub.l, pub.r, pub.empty, pub.voids);
+  });
+  // quem é o mão: o mais perto de bater (menos peças; em empate, quem joga primeiro a partir de mim)
+  let maoRel = -1, maoW = 1;
+  if (SELF < 0) {
+    let bk = 1e9;
+    for (let d = 0; d < 4; d++) { const q = (seat + d) & 3, k = (q === seat ? o.hand.length : 7 - pub.plays[q]) * 4 + d; if (k < bk) { bk = k; maoRel = d; } }
+    maoW = (bk >> 2) <= 3 ? 1.5 : 1;       // mão com 3 peças ou menos: a prioridade pesa mais
+  }
   let best = -1e9, bi = 0;
   const values = moves.map((m, i) => {
-    const v = acc[i].sw / wsum;
+    const v = acc[i].sw / wsum + (lam ? lam * pol[i] : 0) + (mu && maoRel === 2 ? mu * maoW * (acc[i].pp / wsum) : 0) + (nu && maoRel === 1 ? nu * maoW * (acc[i].fp / wsum) : 0);
     if (v > best + 1e-9 || (Math.abs(v - best) <= 1e-9 && rng() < 0.5)) { best = v; bi = i; }
     return { id: m.id, side: m.side, v, pForcePass: acc[i].fp / wsum, pPartner: acc[i].pp / wsum };
   });
