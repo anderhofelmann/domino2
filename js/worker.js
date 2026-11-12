@@ -1,5 +1,5 @@
 /* Worker de IA: cada mensagem traz só a mão do assento e o registro público. */
-importScripts('core.js?v=9', 'ai.js?v=9');
+importScripts('core.js?v=10', 'ai.js?v=10');
 self.onmessage = (e) => {
   const { id, cmd, payload } = e.data;
   try {

@@ -28,10 +28,11 @@ let SELF = -1;
    2 bônus de quem lidera por não fechar o parceiro · 3 quanto quem acompanha aceita ficar preso
    4 agressividade quando os adversários estão à frente · 5 cautela quando a dupla está à frente
    6 peso dos pontos da peça · 7 bônus por expor número escasso (forçar passe) */
-const PAR0 = [1.4, 1.1, 0.3, 0.3, 1.5, 0.4, 0.22, 0];   // em 5.000 rodadas de teste: sem ganho nem perda de força (±0,3), mas reproduz mão/pé/agressividade de quem está atrás
+const PAR0 = [1.4, 1.1, 0.3, 0.3, 1.5, 0.4, 0.22, 0, 1, 1];   // em 5.000 rodadas de teste: sem ganho nem perda de força (±0,3), mas reproduz mão/pé/agressividade de quem está atrás
 let PAR = PAR0;
 const LAM = 1, MU = 1, NU = 2, EPS = 0.5;
 let LK = 0;
+let AFF = null;   // sinais públicos: AFF[jogador*7+n] = quantas vezes o jogador deixou o número n na ponta ao jogar (provavelmente tem mais dele)
 let ROLES = 1;  // raciocínio de dupla: quem está mais perto de bater lidera; o outro abre caminho para ele   // >= 0: avaliação individual (cada um por si), usada só para comparar com o jogo em dupla
 
 /* ── política heurística (usada nas simulações e como modelo de "como se joga") ── */
@@ -65,6 +66,8 @@ function polScore(h, p, id, side, l, r, empty, voids) {
   let sm = (1 + PAR[2] * hd - PAR[3] * esc) * (1 - PAR[5] * behind);
   if (sm < 0.15) sm = 0.15;
   s += (0.8 * (se > 3 ? 3 : se) + 0.4 * (so > 3 ? 3 : so)) * sm;
+  // carroça sem mais nenhuma peça daquele número: engana o parceiro (ele supõe que tenho muitas) e costuma dar errado
+  if (PAR[9] && SELF < 0 && ROLES > 0 && rest && PA[id] === PB[id] && se === 0) s -= PAR[9] * (empty ? 1.6 : 0.6);
   let div = 0;
   for (let v = 0; v < 7; v++) if (rest & SUIT[v]) div++;
   s += 0.2 * div;
@@ -82,6 +85,14 @@ function polScore(h, p, id, side, l, r, empty, voids) {
     if (hd > 0 && !(voids[pt] & be)) s += 0.3 * hd;
   }
   if (voids[ot] & be) s += 0.4 * fm;
+  if (AFF && SELF < 0 && !empty && PAR[8]) {
+    // jogo calado: não cobrir a ponta que o parceiro vem sustentando (cobrir sugere que faltou o número do adversário); os adversários, o inverso
+    const x = side === 0 ? l : r;
+    if (x !== e) {
+      const d = (k) => { const a = AFF[k * 7 + e], b = AFF[k * 7 + x]; return (a > 2 ? 2 : a) - (b > 2 ? 2 : b); };
+      s += PAR[8] * d(pt) - 0.5 * PAR[8] * (d(nx) + d(ot));
+    }
+  }
   return s;
 }
 
@@ -182,7 +193,7 @@ function solve(h, l, r, turn, last, passes, alpha, beta, budget) {
 
 /* ── estado público a partir do registro ──────────────────────────────── */
 function publicState(seat, hand, log) {
-  const pub = { played: 0, owner: new Int8Array(28).fill(-1), plays: [0, 0, 0, 0], voids: [0, 0, 0, 0], l: -1, r: -1, empty: true, last: -1, events: [] };
+  const pub = { played: 0, owner: new Int8Array(28).fill(-1), plays: [0, 0, 0, 0], voids: [0, 0, 0, 0], l: -1, r: -1, empty: true, last: -1, events: [], aff: new Int8Array(28) };
   for (const ev of log) {
     if (ev.k === 'p') {
       pub.events.push({ k: 'p', s: ev.s, id: ev.id, side: ev.side, l: pub.l, r: pub.r, empty: pub.empty });
@@ -190,6 +201,7 @@ function publicState(seat, hand, log) {
       if (pub.empty) { pub.l = PA[ev.id]; pub.r = PB[ev.id]; pub.empty = false; }
       else if (ev.side === 'l') pub.l = PA[ev.id] === pub.l ? PB[ev.id] : PA[ev.id];
       else pub.r = PA[ev.id] === pub.r ? PB[ev.id] : PA[ev.id];
+      if (ev.side === 'c') { pub.aff[ev.s * 7 + pub.l]++; pub.aff[ev.s * 7 + pub.r]++; } else pub.aff[ev.s * 7 + (ev.side === 'l' ? pub.l : pub.r)]++;
     } else {
       pub.events.push({ k: 'x', s: ev.s, l: pub.l, r: pub.r });
       pub.voids[ev.s] |= (1 << pub.l) | (1 << pub.r);
@@ -256,6 +268,7 @@ function logLik(pub, seat, hands, tau) {
   for (const ev of pub.events) if (ev.k === 'p') h[ev.s] |= 1 << ev.id;   // mão inicial de cada um
   const voids = [0, 0, 0, 0];
   let ll = 0;
+  const saveAff = AFF, aff = new Int8Array(28); AFF = aff;
   for (const ev of pub.events) {
     if (ev.k === 'x') { voids[ev.s] |= (1 << ev.l) | (1 << ev.r); continue; }
     const p = ev.s, hp = h[p];
@@ -271,7 +284,10 @@ function logLik(pub, seat, hands, tau) {
       }
     }
     h[p] = hp & ~(1 << ev.id);
+    if (ev.empty) { aff[p * 7 + PA[ev.id]]++; aff[p * 7 + PB[ev.id]]++; }
+    else { const x = ev.side === 'l' ? ev.l : ev.r; aff[p * 7 + (PA[ev.id] === x ? PB[ev.id] : PA[ev.id])]++; }
   }
+  AFF = saveAff;
   return ll;
 }
 
@@ -305,7 +321,7 @@ function decide(o) {
   if (maxS === 0) {                       // iniciante: só a heurística, com ruído
     let best = -1e9, bm = moves[0];
     const fake = [0, 1, 2, 3].map((q) => (q === seat ? hp : (1 << (7 - pub.plays[q])) - 1));
-    ROLES = o.roles === false ? 0 : (o.rolesScale != null ? o.rolesScale : 1); PAR = o.par || PAR0;
+    ROLES = o.roles === false ? 0 : (o.rolesScale != null ? o.rolesScale : 1); PAR = o.par || PAR0; AFF = pub.aff;
     const vs = moves.map((m) => {
       const sc = polScore(fake, seat, m.id, m.code & 3, pub.l, pub.r, pub.empty, pub.voids) + rng() * level.noise * 1.5;
       if (sc > best) { best = sc; bm = m; }
@@ -324,7 +340,7 @@ function decide(o) {
   const remaining = 28 - popcnt(pub.played);
   const tau = 1.0;
   SELF = selfishMode ? seat : -1;
-  ROLES = o.roles === false ? 0 : (o.rolesScale != null ? o.rolesScale : 1); PAR = o.par || PAR0;
+  ROLES = o.roles === false ? 0 : (o.rolesScale != null ? o.rolesScale : 1); PAR = o.par || PAR0; AFF = pub.aff;
   while (n < maxS && (n < 6 || Date.now() - t0 < budget)) {
     const hands = sampleWorld(pub, seat, rng, voids) || sampleWorld(pub, seat, rng, [0, 0, 0, 0]);
     if (!hands) break;
@@ -392,7 +408,7 @@ function beliefs(o) {
   ROLES = 1; PAR = o.par || PAR0;
   const seat = o.seat, level = LEVELS[o.level || 4];
   const rng = D2.rng(o.seed != null ? o.seed : (Math.random() * 4294967296) >>> 0);
-  const pub = publicState(seat, o.hand, o.log || []);
+  const pub = publicState(seat, o.hand, o.log || []); AFF = pub.aff;
   const others = [(seat + 1) & 3, (seat + 2) & 3, (seat + 3) & 3];
   const unseen = [];
   for (let id = 0; id < 28; id++) if (!(pub.own & (1 << id)) && !(pub.played & (1 << id))) unseen.push(id);
