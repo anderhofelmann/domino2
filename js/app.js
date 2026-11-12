@@ -112,7 +112,7 @@ function layout(chain, c, W, H, u, flat) {
 
 /* ── Workers de IA ────────────────────────────────────────────────────── */
 function mkWorker() {
-  const w = new Worker('js/worker.js?v=8');
+  const w = new Worker('js/worker.js?v=9');
   const pend = new Map(); let n = 0;
   w.onmessage = (e) => { const p = pend.get(e.data.id); if (!p) return; pend.delete(e.data.id); e.data.ok ? p.res(e.data.out) : p.rej(new Error(e.data.error)); };
   w.call = (cmd, payload) => new Promise((res, rej) => { const id = ++n; pend.set(id, { res, rej }); w.postMessage({ id, cmd, payload }); });
@@ -173,7 +173,7 @@ function drawMenu() {
       <div class="row"><span>Carroças na mesa</span><div class="seg" id="mDbl"><button data-v="flat" class="${p.dbl !== 'cross' ? 'on' : ''}">Deitadas</button><button data-v="cross" class="${p.dbl === 'cross' ? 'on' : ''}">Atravessadas</button></div></div>
       <div class="row"><span>Conversa dos adversários<br><small style="color:var(--mute);font-weight:600">Comentários sobre a mesa, sem dar dicas. Na velocidade calma, o jogo espera você ler.</small></span><div class="seg" id="mChat">${[['off', 'Não'], ['leve', 'Leve'], ['animada', 'Animada']].map((x) => `<button data-v="${x[0]}" class="${p.chat === x[0] ? 'on' : ''}">${x[1]}</button>`).join('')}</div></div>
       <div class="row"><span>Pontos coloridos</span><div class="seg" id="mColors"><button data-v="1" class="${p.colors ? 'on' : ''}">Sim</button><button data-v="0" class="${!p.colors ? 'on' : ''}">Não</button></div></div>
-      <div class="row"><span>Som</span><div class="seg" id="mSound"><button data-v="1" class="${p.sound ? 'on' : ''}">Sim</button><button data-v="0" class="${!p.sound ? 'on' : ''}">Não</button></div></div>
+      <div class="row"><span>Som e voz do parceiro</span><div class="seg" id="mSound"><button data-v="1" class="${p.sound ? 'on' : ''}">Sim</button><button data-v="0" class="${!p.sound ? 'on' : ''}">Não</button></div></div>
       <div style="display:grid;gap:8px;margin-top:10px">
         ${saved ? '<button class="btn pri" id="mCont">Continuar partida salva</button><button class="btn out" id="mNew">Começar uma nova</button>' : '<button class="btn pri" id="mNew">Começar partida</button>'}
       </div></div>
@@ -269,7 +269,27 @@ async function doPass(seat) {
   if (S.m === m) await chat({ kind: 'pass', mover: seat });
   void pub;
 }
-function say(seat, text, ms = 1700) { const m = S.m; m.say[seat] = text; renderSeats(); setTimeout(() => { if (S.m === m && m.say[seat] === text) { delete m.say[seat]; renderSeats(); } }, ms); }
+/* Voz do parceiro: com o som ligado, só o NPC parceiro (assento 2) fala, com uma voz em português do navegador/dispositivo. */
+let VOICE = null, voiceTried = false;
+function pickVoice() {
+  if (!('speechSynthesis' in window)) return null;
+  const vs = speechSynthesis.getVoices().filter((v) => /^pt/i.test(v.lang));
+  if (!vs.length) return null;
+  const score = (v) => (/^pt[-_]BR/i.test(v.lang) ? 10 : 0) + (/natural|neural|online|google/i.test(v.name) ? 3 : 0) + (v.localService ? 0 : 1);
+  return vs.slice().sort((a, b) => score(b) - score(a))[0];
+}
+function speak(text) {
+  try {
+    if (!S.prefs.sound || !('speechSynthesis' in window) || !text) return;
+    if (!VOICE) VOICE = pickVoice();
+    if (!VOICE && !voiceTried) { voiceTried = true; speechSynthesis.addEventListener('voiceschanged', () => { VOICE = pickVoice(); }); }
+    const u = new SpeechSynthesisUtterance(String(text).replace(/(\d)-(\d)/g, '$1 com $2'));
+    u.lang = VOICE ? VOICE.lang : 'pt-BR'; if (VOICE) u.voice = VOICE;
+    u.rate = S.prefs.speed === 'calmo' ? 0.95 : 1.05; u.pitch = 1; u.volume = 0.9;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (e) { /* sem voz: segue só com o balão */ }
+}
+function say(seat, text, ms = 1700) { const m = S.m; m.say[seat] = text; if (seat === 2) speak(text); renderSeats(); setTimeout(() => { if (S.m === m && m.say[seat] === text) { delete m.say[seat]; renderSeats(); } }, ms); }
 
 async function npcTurn(seat) {
   const m = S.m, R = m.R, t0 = Date.now(), lvl = m.level;

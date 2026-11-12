@@ -30,7 +30,8 @@ let SELF = -1;
    6 peso dos pontos da peça · 7 bônus por expor número escasso (forçar passe) */
 const PAR0 = [1.4, 1.1, 0.3, 0.3, 1.5, 0.4, 0.22, 0];   // em 5.000 rodadas de teste: sem ganho nem perda de força (±0,3), mas reproduz mão/pé/agressividade de quem está atrás
 let PAR = PAR0;
-const LAM = 1, MU = 1, NU = 2;
+const LAM = 1, MU = 1, NU = 2, EPS = 0.5;
+let LK = 0;
 let ROLES = 1;  // raciocínio de dupla: quem está mais perto de bater lidera; o outro abre caminho para ele   // >= 0: avaliação individual (cada um por si), usada só para comparar com o jogo em dupla
 
 /* ── política heurística (usada nas simulações e como modelo de "como se joga") ── */
@@ -110,6 +111,7 @@ function applyMove(h, turn, code, st) {
   else st.r = PA[id] === st.r ? PB[id] : PA[id];
 }
 function finalScore(h, lastMover, bat) {
+  LK = bat < 0 ? 1 : 0;   // a simulação terminou em trancamento?
   if (SELF >= 0) {        // individual: quem bate ganha a soma das outras mãos; senão, perde as próprias peças
     const own = sumPips(h[SELF]);
     if (bat === SELF) return sumPips(h[(SELF + 1) & 3] | h[(SELF + 2) & 3] | h[(SELF + 3) & 3]);
@@ -316,7 +318,7 @@ function decide(o) {
   const voids = pub.voids.slice();
   if (level.memory < 1) for (let p = 0; p < 4; p++) for (let v = 0; v < 7; v++) if ((voids[p] >> v & 1) && rng() > level.memory) voids[p] &= ~(1 << v);
 
-  const acc = moves.map(() => ({ sw: 0, fp: 0, pp: 0 }));
+  const acc = moves.map(() => ({ sw: 0, fp: 0, pp: 0, lk: 0 }));
   let wsum = 0, n = 0, w2 = 0;
   const t0 = Date.now();
   const remaining = 28 - popcnt(pub.played);
@@ -341,8 +343,10 @@ function decide(o) {
         const bud = { n: 60000 };
         v = solve(h, st.l, st.r, nx, seat, 0, -1e9, 1e9, bud);
         if (v === null) v = rollout(h, st.l, st.r, nx, voids, seat, D2.rng(wseed), level.noise * 0.5);
+        else LK = 0;   // na busca exata o último nó avaliado não diz como a rodada termina
       } else v = rollout(h, st.l, st.r, nx, voids, seat, D2.rng(wseed), level.noise * 0.5);
       acc[i].sw += w * v * sign;
+      if (SELF < 0 && LK) acc[i].lk += w * (v * sign > 0 ? 1 : (v * sign < 0 ? -1 : 0));
       // métricas para explicar a jogada
       if (h[seat]) {
         if (!legalList(h[nx], st.l, st.r, false, null).length) acc[i].fp += w;
@@ -373,6 +377,13 @@ function decide(o) {
     if (v > best + 1e-9 || (Math.abs(v - best) <= 1e-9 && rng() < 0.5)) { best = v; bi = i; }
     return { id: m.id, side: m.side, v, pForcePass: acc[i].fp / wsum, pPartner: acc[i].pp / wsum };
   });
+  // desempate: jogadas de valor quase igual (dentro de eps) → prefere a que melhor resolve um possível trancamento
+  const eps = o.eps != null ? o.eps : EPS;
+  if (eps > 0 && SELF < 0) {
+    let tb = -1e9, pick = bi;
+    values.forEach((x, i) => { if (x.v >= best - eps) { const t = acc[i].lk / wsum + (i === bi ? 1e-6 : 0); if (t > tb) { tb = t; pick = i; } } });
+    bi = pick;
+  }
   return { move: { id: moves[bi].id, side: moves[bi].side }, values, samples: n, ess: wsum * wsum / w2 };
 }
 
