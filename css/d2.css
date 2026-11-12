@@ -86,7 +86,8 @@ table.rk td:last-child { text-align: right; font-weight: 800; color: var(--teal-
 .seat .bk { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; max-width: 78px; }
 .seat .bk svg { width: 12px; height: 24px; display: block; }
 .seat .tag { font-weight: 700; font-size: 10px; color: #ffc9b4; background: #5a2c1f; border-radius: 99px; padding: 2px 7px; white-space: nowrap; }
-.seat .say { position: absolute; background: #fff; color: #1f2a37; font-weight: 800; font-size: 12px; padding: 4px 10px; border-radius: 12px; z-index: 6; left: 50%; transform: translate(-50%, -110%); top: 0; white-space: nowrap; animation: pop .2s; }
+.seat .say { position: absolute; background: #fff; color: #1f2a37; font-weight: 800; font-size: 12px; padding: 4px 10px; border-radius: 12px; z-index: 6; left: 50%; transform: translate(-50%, -110%); top: 0; white-space: nowrap; }
+.seat .say.fresh { animation: pop .2s; }
 .seat.revealed .bk { max-width: 160px; }
 .seat.row { padding: 5px 9px; } .seat.row .bk { max-width: 150px; flex-wrap: nowrap; } .seat.row .bk svg { width: 10px; height: 20px; }
 #sL { grid-area: left; align-self: center; margin-left: 8px; }
@@ -181,6 +182,15 @@ body.dock #panel { border-radius: 0; }
   body.dock #panel { width: 340px; }
   #hand { min-height: 150px; }
   .seat.col { width: 94px; }
+  /* peças dos NPCs maiores e espalhadas, para contar de relance (só desktop) */
+  #game { grid-template-rows: 78px minmax(0, 1fr) auto; }
+  .seat.col { width: 110px; }
+  .seat .bk svg { width: 22px; height: 44px; filter: brightness(1.9) contrast(1.15); }
+  .seat.row .bk { max-width: none; gap: 5px; }
+  .seat.row .bk svg { width: 22px; height: 44px; filter: brightness(1.9) contrast(1.15); }
+  .seat.col .bk { max-width: none; flex-direction: column; flex-wrap: nowrap; align-items: center; gap: 4px; }
+  .seat.col .bk svg { transform: rotate(90deg); margin: -11px; }
+  .seat .ct { font-size: 12px; }
 }
 @media (orientation: landscape) and (max-height: 520px) { :root { --tw: 38px; } #hand { min-height: 100px; } }
 @media (orientation: portrait) {
@@ -209,6 +219,7 @@ body.dock #panel { border-radius: 0; }
 .bp { z-index: 1; } .bp[style*="animation"] { z-index: 9; filter: drop-shadow(0 8px 10px rgba(0,0,0,.5)); }
 .seat .say { white-space: normal; width: max-content; max-width: 210px; text-align: center; line-height: 1.25; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
 #sT .say { top: 100%; transform: translate(-50%, 8%); }
-#sR .say { left: auto; right: 0; transform: translate(0, -110%); animation: popside .2s; }
-#sL .say { left: 0; transform: translate(0, -110%); animation: popside .2s; }
+#sR .say { left: auto; right: 0; transform: translate(0, -110%); }
+#sR .say.fresh, #sL .say.fresh { animation: popside .2s; }
+#sL .say { left: 0; transform: translate(0, -110%); }
 @keyframes popside { from { transform: translate(0, -90%) scale(.7); opacity: 0; } }

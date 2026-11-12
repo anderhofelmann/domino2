@@ -112,7 +112,7 @@ function layout(chain, c, W, H, u, flat) {
 
 /* ── Workers de IA ────────────────────────────────────────────────────── */
 function mkWorker() {
-  const w = new Worker('js/worker.js?v=6');
+  const w = new Worker('js/worker.js?v=7');
   const pend = new Map(); let n = 0;
   w.onmessage = (e) => { const p = pend.get(e.data.id); if (!p) return; pend.delete(e.data.id); e.data.ok ? p.res(e.data.out) : p.rej(new Error(e.data.error)); };
   w.call = (cmd, payload) => new Promise((res, rej) => { const id = ++n; pend.set(id, { res, rej }); w.postMessage({ id, cmd, payload }); });
@@ -548,7 +548,8 @@ function renderSeats() {
     const row = id === 'sT' && window.matchMedia('(orientation:landscape)').matches;
     el.className = `seat ${team} ${row ? 'row' : 'col'} ${R.turn === s && !R.over ? 'active' : ''} ${m.reveal ? 'revealed' : ''}`;
     const backs = m.reveal ? R.hands[s].map((id2) => pcSVG(D2.PA[id2], D2.PB[id2], { vertical: true })).join('') : Array.from({ length: n }, () => pcSVG(0, 0, { vertical: true, tone: 'back' })).join('');
-    el.innerHTML = `<div class="av">${esc(ini[s])}</div><div><div class="nm">${esc(nm[s])}</div><div class="ct">${n === 1 ? '1 peça' : n + ' peças'}</div></div><div class="bk">${backs}</div>${!R.over && s === maoSeat ? '<div class="tag mao" title="Mão: quem está mais perto de bater">mão</div>' : (!R.over && s === ((maoSeat + 2) & 3) ? '<div class="tag pe" title="Pé: parceiro do mão, abre caminho para ele">pé</div>' : '')}${vs.length ? `<div class="tag" title="Passou quando as pontas eram estes números">sem ${vs.join('·')}</div>` : ''}${m.say[s] ? `<div class="say">${esc(m.say[s])}</div>` : ''}`;
+    el.innerHTML = `<div class="av">${esc(ini[s])}</div><div><div class="nm">${esc(nm[s])}</div><div class="ct">${n === 1 ? '1 peça' : n + ' peças'}</div></div><div class="bk">${backs}</div>${!R.over && s === maoSeat ? '<div class="tag mao" title="Mão: quem está mais perto de bater">mão</div>' : (!R.over && s === ((maoSeat + 2) & 3) ? '<div class="tag pe" title="Pé: parceiro do mão, abre caminho para ele">pé</div>' : '')}${vs.length ? `<div class="tag" title="Passou quando as pontas eram estes números">sem ${vs.join('·')}</div>` : ''}${m.say[s] ? `<div class="say${m.sayAnim && m.sayAnim[s] === m.say[s] ? '' : ' fresh'}">${esc(m.say[s])}</div>` : ''}`;
+    (m.sayAnim = m.sayAnim || {})[s] = m.say[s];
   });
 }
 function tileSize() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) || 40; }
