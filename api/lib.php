@@ -9,7 +9,15 @@ function dn_session(): void {
     // pasta própria: na pasta compartilhada do servidor, a limpeza de outros sites apagava as sessões paradas por ~25 min
     $sd = dn_data_dir() . '/sessions';
     if (!is_dir($sd)) @mkdir($sd, 0700, true);
-    if (is_dir($sd) && is_writable($sd)) session_save_path($sd);
+    if (is_dir($sd) && is_writable($sd)) {
+        // a hospedagem fixa a pasta de sessões e outros sites a limpam em ~25 min: o tratador abaixo grava na pasta do jogo e só ele a limpa
+        session_set_save_handler(new class($sd) extends SessionHandler {
+            private string $dir;
+            public function __construct(string $d) { $this->dir = $d; }
+            public function open(string $path, string $name): bool { return parent::open($this->dir, $name); }
+            public function gc(int $max_lifetime): int|false { return parent::gc(60 * 60 * 24 * 60); }
+        }, true);
+    }
     $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
     session_set_cookie_params(['lifetime' => 60 * 60 * 24 * 60, 'path' => rtrim(dirname(dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/api/x.php'))), '/') . '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => $https]);
     @ini_set('session.gc_maxlifetime', (string)(60 * 60 * 24 * 60));
