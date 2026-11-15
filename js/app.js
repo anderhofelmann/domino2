@@ -24,12 +24,17 @@ const LEVEL_TXT = {
   4: 'Simula centenas de mãos possíveis e calcula o final com exatidão.'
 };
 
-async function api(path, body) {
+async function api(path, body, retried) {
   try {
     const r = await fetch('api/' + path, { method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF } : {}, body: body ? JSON.stringify(body) : undefined });
     let j; try { j = await r.json(); } catch (e) { j = { error: 'Resposta inválida do servidor.' }; }
     if (!r.ok && !j.error) j.error = 'Erro ' + r.status;
     if (j.csrf) CSRF = j.csrf;
+    // sessão renovada no servidor (página aberta há muito tempo): pega um código novo e repete uma vez, sem avisar o jogador
+    if (r.status === 403 && body && !retried && /Sessão expirada/.test(j.error || '')) {
+      const me = await fetch('api/me.php', { cache: 'no-store' }).then((x) => x.json()).catch(() => null);
+      if (me && me.csrf) { CSRF = me.csrf; return api(path, body, true); }
+    }
     return j;
   } catch (e) { return { error: 'Sem conexão com o servidor.' }; }
 }
@@ -112,7 +117,7 @@ function layout(chain, c, W, H, u, flat) {
 
 /* ── Workers de IA ────────────────────────────────────────────────────── */
 function mkWorker() {
-  const w = new Worker('js/worker.js?v=10');
+  const w = new Worker('js/worker.js?v=11');
   const pend = new Map(); let n = 0;
   w.onmessage = (e) => { const p = pend.get(e.data.id); if (!p) return; pend.delete(e.data.id); e.data.ok ? p.res(e.data.out) : p.rej(new Error(e.data.error)); };
   w.call = (cmd, payload) => new Promise((res, rej) => { const id = ++n; pend.set(id, { res, rej }); w.postMessage({ id, cmd, payload }); });
