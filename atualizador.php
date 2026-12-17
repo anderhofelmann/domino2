@@ -3,8 +3,9 @@
  * Atualizador: baixa a versão mais recente deste jogo no GitHub e substitui os arquivos.
  * Abra no navegador (ex.: https://seu-site/domino2/atualizador.php) e clique em "Atualizar".
  *
- * Nunca mexe em: data/ (contas, partidas, ranking e config.json) e .git. O .htaccess e o
- * .user.ini da raiz só são criados se ainda não existirem (os seus ajustes ficam).
+ * Nunca substitui nada em data/ (contas, partidas, ranking e config.json) nem mexe em .git:
+ * em data/ só cria o que falta (como o data/.htaccess, que bloqueia o acesso de fora).
+ * O .htaccess e o .user.ini da raiz também só são criados se ainda não existirem.
  * Também não apaga arquivos: só cria e substitui.
  * Tudo o que acontece fica registrado em data/atualizador.log.
  */
@@ -14,7 +15,7 @@ const REPO   = 'anderhofelmann/domino2';   // dono/repositório no GitHub (públ
 const BRANCH = 'main';
 const NOME   = 'Dominó2';
 
-const PROTEGIDOS = ['data', '.git', 'php.ini', 'error_log'];
+const PROTEGIDOS = ['.git', 'php.ini', 'error_log'];
 const SO_SE_NAO_EXISTIR = ['.htaccess', '.user.ini'];   // na raiz: cria se faltar, nunca substitui
 
 @set_time_limit(300);
@@ -107,7 +108,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['acao'] ?? '') === 
                 if (protegido($rel)) continue;
                 if ($f->isDir()) continue;
                 $dest = $raiz . '/' . $rel;
-                if (in_array($rel, SO_SE_NAO_EXISTIR, true) && file_exists($dest)) continue;
+                // data/ e os arquivos de configuração da raiz: só cria o que falta, nunca substitui
+                if ((in_array($rel, SO_SE_NAO_EXISTIR, true) || str_starts_with($rel, 'data/')) && file_exists($dest)) continue;
                 if (is_file($dest) && !is_writable($dest)) $bloqueados[] = $rel;
                 $lista[] = [$f->getPathname(), $dest, $rel];
             }

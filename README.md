@@ -17,7 +17,7 @@ Simulador de **dominó em dupla** para treinar, no navegador (celular em paisage
 - Tema escuro, paisagem primeiro, contas (nome, e-mail, senha), partida salva e ranking de precisão sem ajuda.
 
 ## Atualizar na hospedagem
-Abra `https://seu-site/domino2/atualizador.php` e clique em **Atualizar agora**. Ele baixa a versão mais recente deste repositório no GitHub e substitui os arquivos do jogo, sem tocar na pasta `data/` (contas, partidas, sessões, ranking, caderno de aprendizado e `config.json`), e só cria o `.htaccess` da raiz se ele ainda não existir. Nada é apagado; o registro fica em `data/atualizador.log`. Precisa da extensão `zip` do PHP (normalmente já ativa).
+Abra `https://seu-site/domino2/atualizador.php` e clique em **Atualizar agora**. Ele baixa a versão mais recente deste repositório no GitHub e substitui os arquivos do jogo, sem substituir nada na pasta `data/` (nela só cria o que falta, como a proteção `data/.htaccess`) (contas, partidas, sessões, ranking, caderno de aprendizado e `config.json`), e só cria o `.htaccess` da raiz se ele ainda não existir. Nada é apagado; o registro fica em `data/atualizador.log`. Precisa da extensão `zip` do PHP (normalmente já ativa).
 
 ## Estrutura
 - `js/core.js` regras · `js/ai.js` IA · `js/worker.js` IA em Web Worker · `js/chat.js` falas · `js/app.js` interface
